@@ -1,1 +1,10 @@
-Sistema de Recomendación de noticias
+## **ARQUITECTURA DEL PROYECTO**
+```text
+ProyectoSistemasInteligentes/
+│
+├── scraping/
+│   ├── scraper.py
+│
+├── data/
+│   └── noticias.csv
+```
