@@ -27,7 +27,7 @@ CATEGORIAS = [
 # --- FUNCIÓN PARA OBTENER NOTICIAS DESDE UNA PÁGINA ---
 def obtener_noticias(url_base, categoria):
     noticias = []
-    headers = {"User-Agent": "Mozilla/5.0"} # Evita bloqueos del sitio
+    headers = {"User-Agent": "Mozilla/5.0"} # Evita bloqueos del sitio 
     respuesta = requests.get(url_base, headers=headers)
     
     # revisa si la página respondió correctamente
