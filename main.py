@@ -85,6 +85,47 @@ class DownloadDialog(QDialog):
 	def append_log(self, text):
 		self.log_output.insertPlainText(text)
 
+class NewsViewer(QDialog):
+	def __init__(self, file_path, parent=None):
+		super().__init__(parent)
+
+		self.setWindowTitle("Noticia")
+		self.setFixedSize(600, 500)
+
+		layout = QVBoxLayout()
+
+		self.title_label = QLabel()
+		self.title_label.setWordWrap(True)
+		self.title_label.setStyleSheet("font-size: 18px; font-weight: bold;")
+
+		self.text_area = QTextEdit()
+		self.text_area.setReadOnly(True)
+
+		layout.addWidget(self.title_label)
+		layout.addWidget(self.text_area)
+
+		self.setLayout(layout)
+
+		self.load_file(file_path)
+
+	def load_file(self, file_path):
+		try:
+			with open(file_path, "r", encoding="utf-8") as f:
+				lines = f.readlines()
+
+			if not lines:
+				return
+
+			title = lines[0].strip()
+			body = "".join(lines[1:])
+
+			self.title_label.setText(title)
+			self.text_area.setHtml(body.replace("\n", "<br>"))
+
+		except Exception as e:
+			self.title_label.setText("Error al cargar el archivo")
+			self.text_area.setPlainText(str(e))
+
 class MainWindow(QMainWindow):
 	def __init__(self):
 		super().__init__()
@@ -141,6 +182,7 @@ class MainWindow(QMainWindow):
 		# ---------------- Resultados ----------------
 		results_label = QLabel("Resultados")
 		self.results_list = QListWidget()
+		self.results_list.itemClicked.connect(self.open_result)
 
 		main_layout.addWidget(results_label)
 		main_layout.addWidget(self.results_list)
@@ -158,6 +200,25 @@ class MainWindow(QMainWindow):
 		else:
 			self.query_label.setText("Query:")
 			self.query_input.setPlaceholderText("Introduce una búsqueda en texto")
+
+	def open_result(self, item):
+		text = item.text()
+		try:
+			name, rest = text.split(" - ")
+			idx = rest.split("Noticia ")[1].split(" ")[0]
+			if name == "El País":
+				noticia_id = 'elpais'
+			elif name == 'La Razón':
+				noticia_id = 'larazon'
+			elif name == '20 Minutos':
+				noticia_id = '20minutos'
+			else:
+				raise ValueError('Periodico desconocido')
+			file_path = f"noticias/{noticia_id}/{self.category_combo.currentText().lower().replace('í', 'i')}/{noticia_id}_noticia{idx}.txt"
+			viewer = NewsViewer(file_path, self)
+			viewer.exec()
+		except Exception as e:
+			self.show_error(f"No se pudo abrir la noticia.\nError: {e}")
 
 	def download_news(self):
 		dialog = DownloadDialog(self)

@@ -142,6 +142,8 @@ def main(ans, cat):
 	print('Noticias del periódico elpais guardadas correctamente en ./noticias/elpais/')
 
 def check_rutas():
+	ruta = Path("html")
+	ruta.mkdir(parents=True, exist_ok=True)
 	ruta = Path("noticias")
 	ruta.mkdir(parents=True, exist_ok=True)
 	ruta = Path('noticias/elpais')
