@@ -22,6 +22,13 @@ CATEGORIAS = [
     }
 ]
 
+def normalizar_titulo(titulo):
+
+    titulo = titulo.strip()
+    if "|" in titulo:
+        titulo = titulo.split("|")[0].strip()
+    return titulo
+
 # --- OBTIENE EL SIGUIENTE NÚMERO DISPONIBLE EN UNA CARPETA ---
 def obtener_siguiente_numero(carpeta):
     archivos = os.listdir(carpeta)
@@ -106,6 +113,33 @@ def obtener_texto_noticia(url, categoria):
         "url": url
     }
 
+def check_duplicados_20minutos(titulo, categoria, carpeta_base):
+    if categoria == "lainformacion":
+        categoria = "economia"
+
+    ruta_cat = os.path.join(carpeta_base, categoria)
+    if not os.path.exists(ruta_cat):
+        return False  # Si no hay carpeta, no hay duplicados
+
+    archivos = [f for f in os.listdir(ruta_cat) if f.endswith(".txt") and "noticia" in f]
+    i = 0
+    duplicado = False
+
+    titulo_norm = normalizar_titulo(titulo)
+
+    while i < len(archivos) and not duplicado:
+        ruta_archivo = os.path.join(ruta_cat, archivos[i])
+        try:
+            with open(ruta_archivo, "r", encoding="utf-8") as f:
+                primera_linea = f.readline().strip()
+                primera_linea_norm = normalizar_titulo(primera_linea)
+                duplicado = primera_linea_norm == titulo_norm
+        except Exception:
+            print(f"No se pudo leer el archivo {ruta_archivo}, se ignora")
+        i += 1
+
+    return duplicado
+
 # --- GUARDA NOTICIAS EN TXT SIN SOBRESCRIBIR ---
 def guardar_textos(noticias, carpeta_base):
     if not os.path.exists(carpeta_base):
@@ -132,23 +166,32 @@ def guardar_textos(noticias, carpeta_base):
 
     # guardar noticias
     for noticia in noticias:
+        guardar = True  # booleano que controla si se guarda la noticia
+
         if noticia is None or noticia["texto"].strip() == "":
-            continue
+            guardar = False
 
         if noticia["categoria"] == "lainformacion":
             cat_real = "economia"
         else:
             cat_real = noticia["categoria"]
 
-        num = contadores[cat_real]
-        nombre = f"20minutos_noticia{num}.txt"
-        ruta = os.path.join(carpeta_base, cat_real, nombre)
+        # verificar duplicado
+        if guardar and check_duplicados_20minutos(noticia["titulo"], cat_real, carpeta_base):
+            guardar = False
+            print(f"Noticia duplicada, se omite: {noticia['titulo']}")
 
-        with open(ruta, "w", encoding="utf-8") as f:
-            f.write(noticia["titulo"] + "\n\n")
-            f.write(noticia["texto"])
+        # guardar solo si guardar == True
+        if guardar:
+            num = contadores[cat_real]
+            nombre = f"20minutos_noticia{num}.txt"
+            ruta = os.path.join(carpeta_base, cat_real, nombre)
 
-        contadores[cat_real] += 1
+            with open(ruta, "w", encoding="utf-8") as f:
+                f.write(noticia["titulo"] + "\n\n")
+                f.write(noticia["texto"])
+
+            contadores[cat_real] += 1
 
 def check_rutas():
 	ruta = Path("noticias")
