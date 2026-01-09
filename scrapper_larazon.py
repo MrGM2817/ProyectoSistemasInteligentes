@@ -1,5 +1,5 @@
 from pathlib import Path
-from pip._vendor import requests
+from pip._vendor import requests #si no funciona quitar el from pip._vendor
 from bs4 import BeautifulSoup
 import time
 import os

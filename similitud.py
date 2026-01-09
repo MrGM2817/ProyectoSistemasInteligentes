@@ -6,7 +6,7 @@ import json
 import re
 
 def exists_noticias(categoria):
-	return Path('data').exists() and Path('data').isdir() and Path(f'data/noticias_{categoria}_stem.json').exists() and Path(f'data/noticias_{categoria}_stem.json').isdir()
+	return Path('data').exists() and Path('data').is_dir() and Path(f'data/noticias_{categoria}_stem.json').exists() and Path(f'data/noticias_{categoria}_stem.json').is_file()
 
 def inicializar_stemmer():
 	try:

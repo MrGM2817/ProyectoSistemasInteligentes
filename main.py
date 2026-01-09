@@ -284,7 +284,7 @@ class MainWindow(QMainWindow):
 			self.results_list.addItem(QListWidgetItem(self.results))
 			return
 		for medio, idx, score in self.results:
-			self.results_list.addItem(QListWidgetItem(f"{medio} - Noticia {idx} (Similitud: {score})"))
+			self.results_list.addItem(QListWidgetItem(f"{medio} - Noticia {idx} (Similitud: {round(score * 100, 1)}%)"))
 		self.results = []
 
 	def show_error(self, message):
