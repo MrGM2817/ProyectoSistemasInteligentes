@@ -63,7 +63,7 @@ def procesar_noticias(ruta_entrada, ruta_salida):
 	print("Archivo con stemming guardado en:", ruta_salida)
 	print("Total de noticias procesadas:", len(noticias_stem))
 
-def stem_token_files():
+def stem_token_files(callback):
 	categorias = ['deportes', 'tecnologia', 'economia']
 	for cat in categorias:
 		ruta_entrada = f"data/noticias_{cat}_tokenizadas.json"

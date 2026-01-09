@@ -38,12 +38,9 @@ class DownloadWorker(QObject):
 
 		value = 0
 		for text, func in steps:
-			if not self._running:
-				self.log.emit("Descarga cancelada por el usuario.\n")
-				return
 			self.log.emit(f"Iniciando: {text}\n")
 			try:
-				func()
+				func(lambda: not self._running)
 				value += 20
 				self.progress.emit(value, text)
 				self.log.emit(f"Tarea completada!\n")

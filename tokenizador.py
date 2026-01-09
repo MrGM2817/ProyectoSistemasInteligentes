@@ -193,7 +193,7 @@ def guardar_tokens_json(noticias_procesadas, ruta_salida):
 		json.dump(noticias_procesadas, archivo, ensure_ascii=False, indent=2)
 	print(f"Archivo JSON guardado: {ruta_salida}")
 
-def tokenizar_noticias():
+def tokenizar_noticias(callback):
 	tokenizador, stop_words, patron_numero = inicializar_tokenizador()
 	base_dir = "noticias"
 	periodicos = ["20minutos", "elpais", "larazon"]

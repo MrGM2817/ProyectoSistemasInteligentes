@@ -21,9 +21,9 @@ CATEGORIAS = [
 		"categoria": "lainformacion"  # economía
 	}
 ]
+stop_func = lambda: False
 
 def normalizar_titulo(titulo):
-
 	titulo = titulo.strip()
 	if "|" in titulo:
 		titulo = titulo.split("|")[0].strip()
@@ -49,6 +49,8 @@ def obtener_siguiente_numero(carpeta):
 
 # --- FUNCIÓN PARA OBTENER NOTICIAS DESDE UNA PÁGINA ---
 def obtener_noticias(url_base, categoria):
+	if stop_func():
+		return []
 	noticias = []
 	headers = {"User-Agent": "Mozilla/5.0"}
 	respuesta = requests.get(url_base, headers=headers)
@@ -63,7 +65,7 @@ def obtener_noticias(url_base, categoria):
 	urls_vistas = set()
 	indice = 0
 
-	while indice < len(enlaces):
+	while indice < len(enlaces) and not stop_func():
 		enlace = enlaces[indice]
 		indice = indice + 1
 
@@ -205,7 +207,11 @@ def check_rutas():
 		ruta = Path(f'noticias/20minutos/{categoria}')
 		ruta.mkdir(parents=True, exist_ok=True)
 
-def scrapper_20minutos():
+def scrapper_20minutos(callback):
+	global stop_func
+	stop_func = callback
+	if stop_func():
+		return
 	check_rutas()
 	RAIZ_PROYECTO = os.path.dirname(os.path.abspath(__file__))
 

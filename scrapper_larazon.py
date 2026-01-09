@@ -7,6 +7,7 @@ import os
 URL_BASE = "https://www.larazon.es"
 CATEGORIA = ["tecnologia", "deportes", "economia"]
 FUENTE = "larazon"
+stop_func = lambda: False
 
 def normalizar_titulo(titulo):
 	titulo = titulo.strip()
@@ -32,6 +33,8 @@ def obtener_siguiente_numero(carpeta):
 		return 1
 
 def obtener_noticias(url_base, categoria):
+	if stop_func():
+		return []
 	noticias = []
 	url_base += f'/{categoria}'
 	headers = {"User-Agent": "Mozilla/5.0"}
@@ -47,7 +50,7 @@ def obtener_noticias(url_base, categoria):
 	urls_vistas = set()
 	indice = 0
 
-	while indice < len(enlaces):
+	while indice < len(enlaces) and not stop_func():
 		enlace = enlaces[indice]
 		indice = indice + 1
 		url = enlace["href"]
@@ -170,7 +173,11 @@ def check_rutas():
 		ruta = Path(f'noticias/larazon/{cat}')
 		ruta.mkdir(parents=True, exist_ok=True)
 
-def scrapper_larazon():
+def scrapper_larazon(callback):
+	global stop_func
+	stop_func = callback
+	if stop_func():
+		return
 	check_rutas()
 	RAIZ_PROYECTO = os.path.dirname(os.path.abspath(__file__))
 	todas_las_noticias = []

@@ -1,5 +1,4 @@
 from bs4 import BeautifulSoup
-import datetime
 from pip._vendor import requests #si no funciona usar import requests
 from pathlib import Path
 from time import sleep
@@ -7,7 +6,7 @@ from time import sleep
 baseUrl = 'https://elpais.com/'
 categorias = ['deportes', 'economia', 'tecnologia']
 params = {}
-hoy = datetime.datetime.today()
+stop_func = lambda: False
 
 def create_file(name):
 	exists = False
@@ -41,8 +40,9 @@ def check_duplicados(titulo, cantidad, cat):
 		i += 1
 	return duplicate
 
-
 def scrapNoticiaElPais(ans, cat):
+	if stop_func():
+		return
 	soup = BeautifulSoup(ans.content, 'html.parser')
 	savedFileName = f'html/el_pais_{cat}_actual.html'
 	save_file(soup, savedFileName)
@@ -85,8 +85,9 @@ def scrapNoticiaElPais(ans, cat):
 		deleteFile = Path(name)
 		deleteFile.unlink(missing_ok=True)
 
-
 def main(ans, cat):
+	if stop_func():
+		return
 	linkList = []
 	duplicatedLinks = 0
 	totalLinks = 0
@@ -106,7 +107,6 @@ def main(ans, cat):
 			link = article.find('a')
 		else:
 			link = link.find('a')
-		#print(link.get_text().strip() + '\nlink -> ' + link['href'] + '\n')
 		linkList.append(link['href'])
 	footer = soup.find('footer')
 	footerLinks = footer.find('div', attrs={'class': 'b-t_a _df'}).find('ol').find_all('li')
@@ -114,14 +114,17 @@ def main(ans, cat):
 	print(f'Footer Links: {len(footerLinks)}')
 	for listItem in footerLinks:
 		link = listItem.find('a')
-		#print(link.get_text().strip() + '\nlink -> ' + link['href'] + '\n')
 		checkUrl = link['href'].split('#')[0]
 		if checkUrl in linkList:
 			duplicatedLinks += 1
 		else:
 			linkList.append(link['href'])
 	print(f'Links detectados: {totalLinks}\nLink Únicos encontrados: {len(linkList)}\nLinks duplicados: {duplicatedLinks}\nRecuperando noticias...')
-	for link in linkList:
+	if stop_func():
+		return
+	i = 0
+	while i < len(linkList) and not stop_func():
+		link = linkList[i]
 		print(f'Noticia actual: {link}')
 		response = requests.get(link, params)
 		if response.status_code not in range(200, 299):
@@ -152,7 +155,11 @@ def check_rutas():
 		ruta = Path(f'noticias/elpais/{cat}')
 		ruta.mkdir(parents=True, exist_ok=True)
 
-def scrapper_elpais():
+def scrapper_elpais(callback):
+	global stop_func
+	stop_func = callback
+	if stop_func():
+		return
 	check_rutas()
 	for cat in categorias:
 		url = baseUrl + cat
