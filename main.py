@@ -5,59 +5,29 @@ import scrapper_larazon
 import scrapper_20minutos
 import stemming
 import tokenizador
-import time
 from PyQt6.QtWidgets import (
 	QApplication, QMainWindow, QWidget,
 	QVBoxLayout, QHBoxLayout,
 	QPushButton, QLabel, QComboBox,
 	QLineEdit, QListWidget, QListWidgetItem,
-	QDialog, QProgressBar
+	QDialog, QProgressBar, QTextEdit, QMessageBox
 )
-from PyQt6.QtCore import QTimer
-from PyQt6.QtWidgets import QMessageBox
-from PyQt6.QtWidgets import QTextEdit
+from PyQt6.QtCore import QThread, QObject, pyqtSignal
 
-class EmittingStream:
-	def __init__(self, callback):
-		self.callback = callback
+class DownloadWorker(QObject):
+	progress = pyqtSignal(int, str) # porcentaje, texto
+	log = pyqtSignal(str) # mensajes de log
+	finished = pyqtSignal()
+	error = pyqtSignal(str)
 
-	def write(self, text):
-		self.callback(text)
+	def __init__(self):
+		super().__init__()
+		self._running = True
 
-	def flush(self):
-		pass
+	def stop(self):
+		self._running = False
 
-	def end_stream(restore_fd):
-		sys.stdout = restore_fd
-
-class DownloadDialog(QDialog):
-	def __init__(self, parent=None):
-		super().__init__(parent)
-
-		self.setWindowTitle("Recolectando noticias...")
-		self.setModal(True)
-		self.setFixedSize(500, 240)
-
-		layout = QVBoxLayout()
-
-		self.label = QLabel("Iniciando descarga...")
-		self.progress = QProgressBar()
-		self.progress.setRange(0, 100)
-
-		self.log_output = QTextEdit()
-		self.log_output.setReadOnly(True)
-		
-		layout.addWidget(self.label)
-		layout.addWidget(self.log_output)
-		layout.addWidget(self.progress)
-
-		self.setLayout(layout)
-
-		self.original_stdout = sys.stdout
-		sys.stdout = EmittingStream(self.append_log)
-		self.value = 0
-
-	def run_download(self):
+	def run(self):
 		steps = [
 			("Descargando noticias de El País...", scrapper_elpais.scrapper_elpais),
 			("Descargando noticias de 20 Minutos...", scrapper_20minutos.scrapper_20minutos),
@@ -66,24 +36,113 @@ class DownloadDialog(QDialog):
 			("Realizando stemming...", stemming.stem_token_files)
 		]
 
+		value = 0
 		for text, func in steps:
-			self.label.setText(text)
-			QApplication.processEvents()
-			func()
-			self.value += 20
-			self.progress.setValue(self.value)
-		self.label.setText("Terminado!")
-		time.sleep(1)
-		EmittingStream.end_stream(self.original_stdout)
-		self.accept()
+			if not self._running:
+				self.log.emit("Descarga cancelada por el usuario.\n")
+				return
+			self.log.emit(f"Iniciando: {text}\n")
+			try:
+				func()
+				value += 20
+				self.progress.emit(value, text)
+				self.log.emit(f"Tarea completada!\n")
+			except Exception as e:
+				self.error.emit(f"Error en {text}: {e}")
+				self.log.emit(f"Tarea fallida: {e}\n")
+				return
 
-	def start(self):
+		self.finished.emit()
+		self.log.emit("Todas las tareas completadas.\n")
+
+class DownloadDialog(QDialog):
+	download_finished = pyqtSignal()
+
+	def __init__(self, parent=None):
+		super().__init__(parent)
+		self.setWindowTitle("Descarga de Noticias")
+		self.setModal(True)
+		self.setFixedSize(500, 300)
+
+		layout = QVBoxLayout()
+		self.label = QLabel("Iniciando descarga...")
+		self.progress = QProgressBar()
+		self.progress.setRange(0, 100)
+		self.progress.setValue(0)
+		self.log_output = QTextEdit()
+		self.log_output.setReadOnly(True)
+
+		self.finish_btn = QPushButton("Aceptar")
+		self.finish_btn.hide()
+		self.finish_btn.clicked.connect(self.accept)
+
+		layout.addWidget(self.label)
+		layout.addWidget(self.progress)
+		layout.addWidget(self.log_output)
+		layout.addWidget(self.finish_btn)
+		self.setLayout(layout)
+
+	def start_download(self):
+		self.thread = QThread()
+		self.worker = DownloadWorker()
+		self.worker.moveToThread(self.thread)
+
+		# Conectar señales
+		self.thread.started.connect(self.worker.run)
+		self.worker.progress.connect(self.update_progress)
+		self.worker.log.connect(self.append_log)
+		self.worker.finished.connect(self.finish_download)
+		self.worker.error.connect(self.handle_error)
+
+		self.worker.finished.connect(self.thread.quit)
+		self.worker.finished.connect(self.worker.deleteLater)
+		self.thread.finished.connect(self.thread.deleteLater)
+
+		self.thread.start()
 		self.show()
-		QTimer.singleShot(100, self.run_download)
-		self.exec()
+
+	def update_progress(self, value, text):
+		self.progress.setValue(value)
+		self.label.setText(text)
 
 	def append_log(self, text):
 		self.log_output.insertPlainText(text)
+		self.log_output.verticalScrollBar().setValue(
+			self.log_output.verticalScrollBar().maximum()
+		)
+
+	def finish_download(self):
+		self.label.setText("¡Descarga finalizada!")
+		self.progress.hide()
+		self.finish_btn.show()
+		self.download_finished.emit()
+		if self.thread.isRunning():
+			self.thread.quit()
+			self.thread.wait()
+
+	def handle_error(self, msg):
+		QMessageBox.critical(self, "Error en descarga", msg)
+		self.finish_btn.show()
+		self.download_finished.emit()
+
+	def closeEvent(self, event):
+		if hasattr(self, "thread") and self.thread.isRunning():
+			reply = QMessageBox.question(
+				self,
+				"Cancelar descarga",
+				"Al cerrar el modal la descarga será cancelada, ¿Deseas continuar?",
+				QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+			)
+
+			if reply == QMessageBox.StandardButton.Yes:
+				self.worker.stop()
+				self.thread.quit()
+				self.thread.wait()
+				event.accept()
+			else:
+				event.ignore()
+		else:
+			event.accept()
 
 class NewsViewer(QDialog):
 	def __init__(self, file_path, parent=None):
@@ -129,37 +188,32 @@ class NewsViewer(QDialog):
 class MainWindow(QMainWindow):
 	def __init__(self):
 		super().__init__()
-
 		self.setWindowTitle("Comparador de Noticias")
 		self.setFixedSize(500, 500)
 
 		central = QWidget()
 		self.setCentralWidget(central)
-
 		main_layout = QVBoxLayout()
 
-		# ---------------- Categoría ----------------
+		# Categoría
 		category_layout = QHBoxLayout()
 		category_label = QLabel("Categoría:")
 		self.category_combo = QComboBox()
 		self.category_combo.addItems(["Deportes", "Tecnología", "Economía"])
-
 		category_layout.addWidget(category_label)
 		category_layout.addWidget(self.category_combo)
 		main_layout.addLayout(category_layout)
 
-		# ---------------- Botón descarga ----------------
+		# Botón descarga
 		self.download_btn = QPushButton("Recolectar noticias de hoy")
 		self.download_btn.clicked.connect(self.download_news)
 		main_layout.addWidget(self.download_btn)
 
-		# ---------------- Query ----------------
+		# Query
 		query_layout = QHBoxLayout()
-
 		self.query_label = QLabel("ID:")
 		self.query_input = QLineEdit()
 		self.query_input.setPlaceholderText("Introduce el número de la noticia")
-
 		self.query_type = QComboBox()
 		self.query_type.addItems([
 			"Noticia de El País",
@@ -168,22 +222,20 @@ class MainWindow(QMainWindow):
 			"Texto"
 		])
 		self.query_type.currentIndexChanged.connect(self.on_query_type_changed)
-
 		query_layout.addWidget(self.query_label)
 		query_layout.addWidget(self.query_input)
 		query_layout.addWidget(self.query_type)
-
 		main_layout.addLayout(query_layout)
 
+		# Botón buscar
 		self.search_btn = QPushButton("Buscar")
 		self.search_btn.clicked.connect(self.search)
 		main_layout.addWidget(self.search_btn)
 
-		# ---------------- Resultados ----------------
+		# Resultados
 		results_label = QLabel("Resultados")
 		self.results_list = QListWidget()
 		self.results_list.itemClicked.connect(self.open_result)
-
 		main_layout.addWidget(results_label)
 		main_layout.addWidget(self.results_list)
 
@@ -193,7 +245,6 @@ class MainWindow(QMainWindow):
 	def on_query_type_changed(self):
 		self.query_input.clear()
 		text = self.query_type.currentText()
-
 		if text != "Texto":
 			self.query_label.setText("ID:")
 			self.query_input.setPlaceholderText("Introduce el número de la noticia")
@@ -203,6 +254,8 @@ class MainWindow(QMainWindow):
 
 	def open_result(self, item):
 		text = item.text()
+		if ' - ' not in text:
+			return
 		try:
 			name, rest = text.split(" - ")
 			idx = rest.split("Noticia ")[1].split(" ")[0]
@@ -222,38 +275,28 @@ class MainWindow(QMainWindow):
 
 	def download_news(self):
 		dialog = DownloadDialog(self)
-		dialog.start()
-		self.reload_results()
+		dialog.download_finished.connect(self.reload_results)
+		dialog.start_download()
 
 	def reload_results(self):
 		self.results_list.clear()
-		if type(self.results) == str:
-			item = QListWidgetItem(self.results)
-			self.results_list.addItem(item)
+		if isinstance(self.results, str):
+			self.results_list.addItem(QListWidgetItem(self.results))
 			return
-		
 		for medio, idx, score in self.results:
-			text = f"{medio} - Noticia {idx} (Similitud: {score})"
-			item = QListWidgetItem(text)
-			self.results_list.addItem(item)
+			self.results_list.addItem(QListWidgetItem(f"{medio} - Noticia {idx} (Similitud: {score})"))
 		self.results = []
 
 	def show_error(self, message):
-		msg = QMessageBox(self)
-		msg.setIcon(QMessageBox.Icon.Critical)
-		msg.setWindowTitle("Error")
-		msg.setText(message)
-		msg.exec()
+		QMessageBox.critical(self, "Error", message)
 
 	def search(self):
 		query_text = self.query_input.text().strip()
 		query_mode = self.query_type.currentText()
 		categoria = self.category_combo.currentText()
-
 		if not query_text:
 			self.show_error("La query no puede estar vacía.")
 			return
-
 		if "Noticia" in query_mode:
 			if not query_text.isdigit():
 				self.show_error("En 'Noticia de referencia' solo se permiten números.")
@@ -267,14 +310,12 @@ class MainWindow(QMainWindow):
 				noticia_id = '20minutos'
 			noticia_id += f'_noticia{query_text}'
 			self.results = similitud.search_by_doc_reference(noticia_id, categoria.lower().replace('í', 'i'))
-			print(f"Buscar por noticia ID: {noticia_id}")
 		else:
 			self.results = similitud.search_by_query(query_text, categoria.lower().replace('í', 'i'))
-			print(f"Buscar por texto: {query_text}")
-
 		self.reload_results()
 
-app = QApplication(sys.argv)
-window = MainWindow()
-window.show()
-sys.exit(app.exec())
+if __name__ == "__main__":
+	app = QApplication(sys.argv)
+	window = MainWindow()
+	window.show()
+	sys.exit(app.exec())

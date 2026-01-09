@@ -1,8 +1,12 @@
+from pathlib import Path
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from nltk.stem import SnowballStemmer
 import json
 import re
+
+def exists_noticias(categoria):
+	return Path('data').exists() and Path('data').isdir() and Path(f'data/noticias_{categoria}_stem.json').exists() and Path(f'data/noticias_{categoria}_stem.json').isdir()
 
 def inicializar_stemmer():
 	try:
@@ -26,6 +30,8 @@ def aplicar_stemming(tokens, stemmer):
 	return stems
 
 def search_by_query(q_search: str, categoria):
+	if not exists_noticias(categoria):
+		return 'No hay noticias descargadas aún'
 	with open(f'data/noticias_{categoria}_stem.json', 'r', encoding='utf-8') as file:
 		noticias = json.load(file)
 
@@ -71,6 +77,8 @@ def search_by_query(q_search: str, categoria):
 		return None
 
 def search_by_doc_reference(doc_id, categoria):
+	if not exists_noticias(categoria):
+		return 'No hay noticias descargadas aún'
 	with open(f'data/noticias_{categoria}_stem.json', 'r', encoding='utf-8') as file:
 		noticias = json.load(file)
 
