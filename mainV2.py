@@ -14,12 +14,18 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import QThread, QObject, pyqtSignal
 
-# ------------------------- Worker seguro -------------------------
 class DownloadWorker(QObject):
-	progress = pyqtSignal(int, str)  # porcentaje, texto
-	log = pyqtSignal(str)             # mensajes de log
+	progress = pyqtSignal(int, str) # porcentaje, texto
+	log = pyqtSignal(str) # mensajes de log
 	finished = pyqtSignal()
 	error = pyqtSignal(str)
+
+	def __init__(self):
+		super().__init__()
+		self._running = True
+
+	def stop(self):
+		self._running = False
 
 	def run(self):
 		steps = [
@@ -32,27 +38,29 @@ class DownloadWorker(QObject):
 
 		value = 0
 		for text, func in steps:
+			if not self._running:
+				self.log.emit("Descarga cancelada por el usuario.\n")
+				return
 			self.log.emit(f"Iniciando: {text}\n")
 			try:
 				func()
 				value += 20
 				self.progress.emit(value, text)
-				self.log.emit(f"✔ {text} completado.\n")
+				self.log.emit(f"Tarea completada!\n")
 			except Exception as e:
 				self.error.emit(f"Error en {text}: {e}")
-				self.log.emit(f"✖ {text} falló: {e}\n")
+				self.log.emit(f"Tarea fallida: {e}\n")
 				return
 
 		self.finished.emit()
 		self.log.emit("Todas las tareas completadas.\n")
 
-# ------------------------- Diálogo de descarga -------------------------
 class DownloadDialog(QDialog):
 	download_finished = pyqtSignal()
 
 	def __init__(self, parent=None):
 		super().__init__(parent)
-		self.setWindowTitle("Recolectando noticias...")
+		self.setWindowTitle("Descarga de Noticias")
 		self.setModal(True)
 		self.setFixedSize(500, 300)
 
@@ -60,6 +68,7 @@ class DownloadDialog(QDialog):
 		self.label = QLabel("Iniciando descarga...")
 		self.progress = QProgressBar()
 		self.progress.setRange(0, 100)
+		self.progress.setValue(0)
 		self.log_output = QTextEdit()
 		self.log_output.setReadOnly(True)
 
@@ -107,11 +116,33 @@ class DownloadDialog(QDialog):
 		self.progress.hide()
 		self.finish_btn.show()
 		self.download_finished.emit()
+		if self.thread.isRunning():
+			self.thread.quit()
+			self.thread.wait()
 
 	def handle_error(self, msg):
 		QMessageBox.critical(self, "Error en descarga", msg)
 		self.finish_btn.show()
 		self.download_finished.emit()
+
+	def closeEvent(self, event):
+		if hasattr(self, "thread") and self.thread.isRunning():
+			reply = QMessageBox.question(
+				self,
+				"Cancelar descarga",
+				"Al cerrar el modal la descarga será cancelada, ¿Deseas continuar?",
+				QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+			)
+
+			if reply == QMessageBox.StandardButton.Yes:
+				self.worker.stop()
+				self.thread.quit()
+				self.thread.wait()
+				event.accept()
+			else:
+				event.ignore()
+		else:
+			event.accept()
 
 class NewsViewer(QDialog):
 	def __init__(self, file_path, parent=None):
@@ -154,8 +185,6 @@ class NewsViewer(QDialog):
 			self.title_label.setText("Error al cargar el archivo")
 			self.text_area.setPlainText(str(e))
 
-
-# ------------------------- Ventana principal -------------------------
 class MainWindow(QMainWindow):
 	def __init__(self):
 		super().__init__()
@@ -242,7 +271,6 @@ class MainWindow(QMainWindow):
 		except Exception as e:
 			self.show_error(f"No se pudo abrir la noticia.\nError: {e}")
 
-
 	def download_news(self):
 		dialog = DownloadDialog(self)
 		dialog.download_finished.connect(self.reload_results)
@@ -284,7 +312,6 @@ class MainWindow(QMainWindow):
 			self.results = similitud.search_by_query(query_text, categoria.lower().replace('í', 'i'))
 		self.reload_results()
 
-# ------------------------- Main -------------------------
 if __name__ == "__main__":
 	app = QApplication(sys.argv)
 	window = MainWindow()
