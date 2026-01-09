@@ -142,6 +142,7 @@ def main(ans, cat):
 			else:
 				scrapNoticiaElPais(response, cat)
 		sleep(0.5)
+		i += 1
 	print('Noticias del periódico elpais guardadas correctamente en ./noticias/elpais/')
 
 def check_rutas():
