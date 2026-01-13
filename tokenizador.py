@@ -180,7 +180,7 @@ def procesar_carpeta(ruta_carpeta, tokenizador, stop_words, patron_numero):
 	print(f"Procesadas {len(noticias_procesadas)} noticias correctamente")
 	return noticias_procesadas
 
-# Ordenar la lista de noticias por el número extraído del campo 'id'
+# Ordenar la lista de noticias por el id
 def extraer_num_id(n):
 	match = re.search(r'noticia_(\d+)', n['id'])
 	if match:
